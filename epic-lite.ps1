@@ -20,11 +20,19 @@ foreach ($file in Get-ChildItem -Path $manifestDir -Filter *.item) {
     $exe = Join-Path $m.InstallLocation $m.LaunchExecutable
     if (-not (Test-Path $exe)) { continue }
 
+    # Ezek a jatekok csak az Epic launcheren keresztul indulnak (pl. Fortnite, Easy Anti-Cheat / BattlEye)
+    $needsLauncher = ($m.DisplayName -like "Fortnite*") -or
+                     ($m.AppName -eq "Fortnite") -or
+                     (Test-Path (Join-Path $m.InstallLocation "EasyAntiCheat")) -or
+                     (Test-Path (Join-Path $m.InstallLocation "BattlEye"))
+
     $games += [PSCustomObject]@{
-        Name = $m.DisplayName
-        Exe  = $exe
-        Dir  = $m.InstallLocation
-        Args = $m.LaunchCommand
+        Name          = $m.DisplayName
+        Exe           = $exe
+        Dir           = $m.InstallLocation
+        Args          = $m.LaunchCommand
+        NeedsLauncher = $needsLauncher
+        LauncherUrl   = "com.epicgames.launcher://apps/$($m.CatalogNamespace)%3A$($m.CatalogItemId)%3A$($m.AppName)?action=launch&silent=true"
     }
 }
 
@@ -37,6 +45,12 @@ if ($games.Count -eq 0) {
 }
 
 function Start-Game($g) {
+    if ($g.NeedsLauncher) {
+        Write-Host "Inditas (Epic launcheren keresztul): $($g.Name) ..." -ForegroundColor Green
+        Write-Host "A launcher a hatterben elindul, eltarthat par masodpercig." -ForegroundColor DarkGray
+        Start-Process $g.LauncherUrl
+        return
+    }
     Write-Host "Inditas: $($g.Name) ..." -ForegroundColor Green
     if ($g.Args) {
         Start-Process -FilePath $g.Exe -WorkingDirectory $g.Dir -ArgumentList $g.Args
